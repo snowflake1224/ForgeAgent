@@ -38,10 +38,10 @@ This guide prepares engineering walkthroughs and technical deep-dives on ForgeAg
 - Small or mid-tier LLMs frequently emit malformed line numbers or off-by-one hunk headers in unified diffs. Returning `{"edits": [{"path", "content"}]}` is schema-validated once, guaranteed to apply cleanly, and limited to `<= 500 KB` per file and `<= 10` edits per turn.
 
 ### Q5: What real-world bugs did static inspection uncover, and how were they fixed?
-1. **`setup_observability()` unwired:** Defined in `observability/__init__.py` but never invoked at startup &mdash; now invoked in FastAPI `lifespan` and Typer CLI `_settings()` when `env != "test"`, with console span output directed to `stderr` so CLI JSON output stays valid.
+1. **`setup_observability()` unwired:** Defined in `observability/__init__.py` but never invoked at startup &mdash; now invoked in FastAPI `lifespan` and Typer CLI `_settings()` when `env != "test"`, with log output directed to `stderr` so CLI JSON output stays valid.
 2. **Reviewer override bug:** `run_patch_review` previously overrode `REVIEW_VERDICT: rejected` whenever `tests_ok` was true &mdash; fixed so explicit rejections always block approval.
 3. **Missing run telemetry details:** `ExecutionReport.tool_calls` was previously empty and per-step `tokens_in`/`tokens_out` stayed `0` &mdash; now populated from `SkillRuntime` with redacted arguments and exact per-step token deltas.
-4. **Stored-XSS vector in `/ui/` &amp; cache noise:** `apps/web/app.js` replaced raw `innerHTML` interpolation with DOM `textContent` nodes, and `git status --porcelain` filtering strips `__pycache__` / `.pytest_cache` artifacts.
+4. **Cache noise in patches:** `git status --porcelain` filtering strips `__pycache__` / `.pytest_cache` artifacts.
 
 ### Q6: What would you change for multi-tenant production deployment?
-- Replace inline `await Orchestrator(...).run(...)` inside FastAPI `POST /tasks/{id}/runs` with an authenticated worker queue (using the declared `redis` dependency), isolated ephemeral git worktrees per run, egress-restricted sandbox pools, and real SWE-bench Verified evaluation suites across Anthropic/OpenAI models (since `smoke_calc.yaml` uses the deterministic mock provider).
+- Replace inline `await Orchestrator(...).run(...)` inside FastAPI `POST /tasks/{id}/runs` with an authenticated worker queue (for example a PostgreSQL `SKIP LOCKED` job table), isolated ephemeral git worktrees per run, egress-restricted sandbox pools, and real SWE-bench Verified evaluation suites across Anthropic/OpenAI models (since `smoke_calc.yaml` uses the deterministic mock provider).

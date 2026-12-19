@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,11 +26,9 @@ class Settings(BaseSettings):
     # API
     api_host: str = "0.0.0.0"
     api_port: int = 8000
-    api_cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
-    # Persistence
-    database_url: str = "sqlite+aiosqlite:///./data/forgeagent.db"
-    redis_url: str | None = "redis://localhost:6379/0"
+    # Persistence: PostgreSQL only (`docker compose -f infra/docker-compose.yml up -d postgres`)
+    database_url: str = "postgresql+psycopg://forge:forge@localhost:55434/forgeagent"
 
     # LLM
     llm_provider: Literal["mock", "openai", "anthropic", "azure_openai"] = "mock"
@@ -61,12 +59,6 @@ class Settings(BaseSettings):
     github_token: SecretStr | None = None
     github_api_url: str = "https://api.github.com"
 
-    # Observability
-    otel_enabled: bool = True
-    otel_exporter_otlp_endpoint: str = "http://localhost:4318"
-    metrics_enabled: bool = True
-    metrics_port: int = 9090
-
     # Claude Code external backend
     claude_code_enabled: bool = False
     claude_code_command: str = "claude"
@@ -84,15 +76,6 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default=Path("./data"))
     artifacts_dir: Path = Field(default=Path("./artifacts"))
     runs_dir: Path = Field(default=Path("./runs"))
-
-    @field_validator("api_cors_origins", mode="before")
-    @classmethod
-    def _strip_origins(cls, value: object) -> object:
-        return value
-
-    @property
-    def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.api_cors_origins.split(",") if o.strip()]
 
     @property
     def allowed_tool_prefix_list(self) -> list[str]:

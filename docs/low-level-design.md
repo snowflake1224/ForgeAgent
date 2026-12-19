@@ -14,10 +14,10 @@
 | `integrations` | External coding CLI backend delegation | `ClaudeCodeBackend` |
 | `execution` | Fail-closed Docker container sandbox &amp; host fallback | `DockerSandboxExecutor`, `LocalProcessExecutor`, `FallbackSandboxExecutor` |
 | `security` | Workspace path confinement, redaction, injection wrapping | `ToolPolicy`, `resolve_under_root`, `redact_secrets`, `sanitize_prompt_untrusted` |
-| `storage` | Sync SQLAlchemy ORM + run/benchmark artifact persistence | `Store`, `TaskRow`, `RunRow`, `BenchmarkRunRow` |
-| `observability` | OpenTelemetry tracer &amp; Prometheus metrics | `setup_observability`, `span`, `timed_histogram`, `TASKS_TOTAL`, `MODEL_LATENCY` |
+| `storage` | Sync SQLAlchemy ORM on PostgreSQL + run/benchmark artifact persistence | `Store`, `TaskRow`, `RunRow`, `BenchmarkRunRow` |
+| `observability` | Timed step logging &amp; Prometheus metrics | `setup_observability`, `span`, `timed_histogram`, `TASKS_TOTAL`, `MODEL_LATENCY` |
 | `evaluation` | Reproducible benchmark runner &amp; A–B deltas | `BenchmarkRunner`, `BenchmarkConfig`, `ExperimentResult`, `compare_experiments` |
-| `api` &amp; `cli` | FastAPI control plane + Typer `forge` CLI + static UI (`apps/web/`) | `create_task`, `run_task`, `lifespan`, `forge task run`, `forge benchmark run` |
+| `api` &amp; `cli` | FastAPI control plane (with `/metrics`) + Typer `forge` CLI | `create_task`, `run_task`, `lifespan`, `forge task run`, `forge benchmark run` |
 
 ## 2. Budget Enforcement &amp; Deterministic Termination
 
@@ -38,6 +38,6 @@ Each executed step captures `(tokens_in, tokens_out)` deltas from `SkillRuntime`
 
 ## 4. Infrastructure &amp; Dependency Notes
 
-- **Database driver behavior**: `Store` rewrites `sqlite+aiosqlite:///` to `sqlite:///` and `postgresql+asyncpg://` to `postgresql+psycopg://` for synchronous SQLAlchemy persistence (`runs/<run_id>/report.json` and `diff.patch` are also written to disk).
-- **Declared planned dependencies**: `pyproject.toml` lists `redis`, `tenacity`, `asyncpg`, and `structlog` for planned distributed worker queuing and retry layers; the current API runs tasks inline without an active Redis worker loop.
-- **Observability startup**: `setup_observability` runs inside FastAPI `lifespan` and Typer CLI `_settings()` initialization when `env != "test"`. Console span export writes to `stderr` so CLI JSON output on `stdout` stays valid machine-parseable JSON.
+- **Database**: PostgreSQL only, through synchronous SQLAlchemy with the `psycopg` driver; `Store` rejects any other URL. `runs/<run_id>/report.json` and `diff.patch` are also written to disk.
+- **Inline execution**: the API runs a task inside the request; there is no worker queue, and no unused queue or cache dependencies are declared.
+- **Observability startup**: `setup_observability` runs inside FastAPI `lifespan` and Typer CLI `_settings()` initialization when `env != "test"`. Log lines go to `stderr` so CLI JSON output on `stdout` stays valid machine-parseable JSON.

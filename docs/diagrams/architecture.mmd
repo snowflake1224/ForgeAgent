@@ -1,7 +1,7 @@
 flowchart TB
     subgraph Entry["Entry Surfaces"]
         CLI["Typer CLI (forge)"]
-        API["FastAPI + Web UI (/ui/)"]
+        API["FastAPI (+ /metrics)"]
         BENCH["BenchmarkRunner (YAML configs)"]
     end
 
@@ -20,8 +20,8 @@ flowchart TB
     subgraph Isolation["Execution, Persistence & Telemetry"]
         DOCKER["DockerSandboxExecutor (cap_drop ALL, ro root, no network)"]
         LOCAL["LocalProcessExecutor (trusted dev opt-in)"]
-        STORE["SQLAlchemy Store (SQLite / Postgres) + runs/<id>/ Artifacts"]
-        OBS["OpenTelemetry (OTLP + stderr) + Prometheus Metrics"]
+        STORE["SQLAlchemy Store (PostgreSQL) + runs/<id>/ Artifacts"]
+        OBS["Step logs (stderr) + Prometheus Metrics"]
     end
 
     CLI --> ORCH

@@ -1,27 +1,24 @@
-"""Observability: OpenTelemetry traces + Prometheus metrics."""
+"""Observability: log lines for timed steps and Prometheus metrics.
+
+`span` times a step and writes one log line when it ends (DEBUG on success, WARNING on failure).
+Metrics are plain prometheus_client objects; the API serves them at `GET /metrics`.
+"""
 
 from __future__ import annotations
 
+import logging
 import sys
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from typing import Any
 
-from opentelemetry import trace
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import (
-    ConsoleSpanExporter,
-    SimpleSpanProcessor,
-)
-from opentelemetry.trace import Span, Status, StatusCode
-from prometheus_client import Counter, Histogram, start_http_server
+from prometheus_client import Counter, Histogram
 
 from forgeagent.config import Settings, get_settings
 
-_tracer_ready = False
-_metrics_started = False
+logger = logging.getLogger("forgeagent")
+_logging_ready = False
 
 TASKS_TOTAL = Counter(
     "forgeagent_tasks_total",
@@ -72,35 +69,17 @@ SANDBOX_FAILURES = Counter(
 
 
 def setup_observability(settings: Settings | None = None) -> None:
-    global _tracer_ready, _metrics_started
+    """Send logs to stderr so CLI JSON output on stdout stays clean."""
+    global _logging_ready
+    if _logging_ready:
+        return
     cfg = settings or get_settings()
-    if cfg.otel_enabled and not _tracer_ready:
-        resource = Resource.create({"service.name": "forgeagent"})
-        provider = TracerProvider(resource=resource)
-        # Send local console spans to stderr so CLI JSON output on stdout stays clean.
-        provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(out=sys.stderr)))
-        try:
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
-                OTLPSpanExporter,
-            )
-
-            exporter = OTLPSpanExporter(endpoint=f"{cfg.otel_exporter_otlp_endpoint}/v1/traces")
-            provider.add_span_processor(SimpleSpanProcessor(exporter))
-        except Exception:
-            # Collector may be unavailable; stderr console export remains.
-            pass
-        trace.set_tracer_provider(provider)
-        _tracer_ready = True
-
-    if cfg.metrics_enabled and not _metrics_started:
-        # A second process may already own the configured metrics port.
-        with suppress(OSError):
-            start_http_server(cfg.metrics_port)
-        _metrics_started = True
-
-
-def get_tracer(name: str = "forgeagent") -> trace.Tracer:
-    return trace.get_tracer(name)
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(cfg.log_level.upper())
+    logger.propagate = False
+    _logging_ready = True
 
 
 @contextmanager
@@ -109,20 +88,28 @@ def span(
     *,
     attributes: dict[str, Any] | None = None,
     record_exception: bool = True,
-) -> Iterator[Span]:
-    tracer = get_tracer()
-    with tracer.start_as_current_span(name) as current:
-        if attributes:
-            for k, v in attributes.items():
-                if v is not None:
-                    current.set_attribute(k, v)
-        try:
-            yield current
-        except Exception as exc:
-            current.set_status(Status(StatusCode.ERROR, str(exc)))
-            if record_exception:
-                current.record_exception(exc)
-            raise
+) -> Iterator[None]:
+    """Time a step and log it as `name key=value ... duration_ms=N`."""
+    fields = " ".join(f"{k}={v}" for k, v in (attributes or {}).items() if v is not None)
+    start = time.perf_counter()
+    try:
+        yield
+    except Exception as exc:
+        duration_ms = (time.perf_counter() - start) * 1000
+        if record_exception:
+            logger.warning(
+                "%s %s status=error duration_ms=%.1f error=%s: %s",
+                name,
+                fields,
+                duration_ms,
+                type(exc).__name__,
+                exc,
+            )
+        raise
+    else:
+        logger.debug(
+            "%s %s status=ok duration_ms=%.1f", name, fields, (time.perf_counter() - start) * 1000
+        )
 
 
 @contextmanager

@@ -8,9 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from prometheus_client import make_asgi_app
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
@@ -18,7 +16,7 @@ from forgeagent.config import Settings, get_settings
 from forgeagent.domain import ArchitectureKind, ExecutionReport, IssueSpec, RepoSpec, TaskSpec
 from forgeagent.observability import setup_observability
 from forgeagent.orchestration import Orchestrator
-from forgeagent.storage import Store, get_store
+from forgeagent.storage import Store
 
 
 class TaskCreate(BaseModel):
@@ -42,19 +40,16 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     cfg = cast(Settings, getattr(application.state, "settings", settings))
     if cfg.env != "test":
         setup_observability(cfg)
+    # Connect to PostgreSQL on startup, not at import time.
+    if getattr(application.state, "store", None) is None:
+        application.state.store = Store(cfg)
     yield
 
 
 app = FastAPI(title="ForgeAgent API", version="0.1.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 app.state.settings = settings
-app.state.store = get_store()
+app.state.store = None
+app.mount("/metrics", make_asgi_app())
 
 
 def _store() -> Store:
@@ -143,13 +138,3 @@ async def get_benchmark(experiment_id: str) -> dict[str, object]:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "forgeagent"}
-
-
-web_root = Path(__file__).resolve().parents[3] / "apps" / "web"
-if web_root.is_dir():
-    app.mount("/ui", StaticFiles(directory=web_root, html=True), name="web")
-
-
-@app.get("/", include_in_schema=False)
-async def root() -> RedirectResponse:
-    return RedirectResponse("/ui/")

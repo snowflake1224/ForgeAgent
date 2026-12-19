@@ -20,8 +20,6 @@ async def test_specialized_architecture_fixes_calc_fixture(tmp_path: Path) -> No
         llm_provider="mock",
         sandbox_backend="local",
         tool_policy_default="allow",
-        otel_enabled=False,
-        metrics_enabled=False,
         data_dir=tmp_path / "data",
         artifacts_dir=tmp_path / "artifacts",
         runs_dir=tmp_path / "runs",

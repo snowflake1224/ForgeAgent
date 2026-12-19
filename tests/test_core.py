@@ -28,12 +28,10 @@ def test_settings_and_provider_factory(tmp_path: Path) -> None:
         data_dir=tmp_path / "data",
         artifacts_dir=tmp_path / "artifacts",
         runs_dir=tmp_path / "runs",
-        api_cors_origins="http://one.test, http://two.test",
         allowed_tool_prefixes="repo., fs.",
     )
     settings.ensure_dirs()
 
-    assert settings.cors_origin_list == ["http://one.test", "http://two.test"]
     assert settings.allowed_tool_prefix_list == ["repo.", "fs."]
     assert all(path.is_dir() for path in (settings.data_dir, settings.artifacts_dir, settings.runs_dir))
     assert isinstance(create_llm_provider(settings), MockLLMProvider)

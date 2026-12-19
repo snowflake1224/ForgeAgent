@@ -7,6 +7,17 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: forgeagent
+          POSTGRES_USER: forge
+          POSTGRES_PASSWORD: forge
+        ports: ["55434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U forge -d forgeagent"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

@@ -1,8 +1,0 @@
-apiVersion: 1
-
-providers:
-  - name: ForgeAgent
-    folder: ForgeAgent
-    type: file
-    options:
-      path: /var/lib/grafana/dashboards

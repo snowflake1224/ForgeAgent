@@ -1,14 +1,12 @@
-"""In-memory + SQLite persistence for tasks/runs."""
+"""PostgreSQL persistence for tasks, runs and benchmark results."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any, cast
 
 from sqlalchemy import String, Text, create_engine, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from forgeagent.config import Settings, get_settings
 from forgeagent.domain import ExecutionReport, TaskSpec
@@ -43,24 +41,10 @@ class Store:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         url = self.settings.database_url
-        # sync sqlite for simplicity in local store
-        if url.startswith("sqlite+aiosqlite:///"):
-            url = url.replace("sqlite+aiosqlite:///", "sqlite:///", 1)
-        elif url.startswith("postgresql+asyncpg://"):
-            url = url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-        if url.startswith("sqlite:///./"):
-            Path(self.settings.data_dir).mkdir(parents=True, exist_ok=True)
-        engine_options: dict[str, Any] = {"future": True}
-        if url == "sqlite:///:memory:":
-            engine_options.update(
-                {
-                    "connect_args": {"check_same_thread": False},
-                    "poolclass": StaticPool,
-                }
-            )
-        self.engine = create_engine(url, **engine_options)
+        if not url.startswith("postgresql"):
+            raise ValueError("FORGE_DATABASE_URL must be a PostgreSQL URL (postgresql+psycopg://...)")
+        self.engine = create_engine(url, pool_pre_ping=True)
         Base.metadata.create_all(self.engine)
-        self._session = sessionmaker(self.engine, expire_on_commit=False)
 
     def create_task(self, task: TaskSpec) -> TaskSpec:
         with Session(self.engine) as session:
@@ -138,13 +122,3 @@ class Store:
                 return None
             payload = json.loads(row.result_json)
             return cast(dict[str, Any], payload) if isinstance(payload, dict) else None
-
-
-_store: Store | None = None
-
-
-def get_store() -> Store:
-    global _store
-    if _store is None:
-        _store = Store()
-    return _store

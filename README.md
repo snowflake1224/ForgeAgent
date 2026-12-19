@@ -24,9 +24,9 @@ Docker-oriented execution isolation, and reproducible benchmark reports.
 5. The registry exposes repository intelligence (file tree, symbol search, test discovery, token-budget file selection).
 6. The registry also exposes the 18 built-in tools (`repo.*`, `fs.*`, `git.*`, `test.*`, `static.*`, `docs.*`, `inspect.*`).
 7. Tests run in the Docker sandbox (network off, read-only rootfs, `cap_drop=ALL`, PID/CPU/memory caps) and fail closed unless a trusted local executor is chosen.
-8. The Orchestrator saves runs and artifacts (SQLite or Postgres rows, `report.json`, `patch.diff`).
+8. The Orchestrator saves runs and artifacts (PostgreSQL rows, `report.json`, `patch.diff`).
 
-OpenTelemetry spans and Prometheus metrics are emitted by the Orchestrator (dashed).
+Step logs and Prometheus metrics are emitted by the Orchestrator (dashed).
 
 
 Architectures A–D range from one role running the pipeline to specialized
@@ -71,6 +71,12 @@ Python 3.12+ and `uv` are recommended:
 uv sync --extra dev
 ```
 
+Start PostgreSQL (the only supported database, on port 55434):
+
+```bash
+docker compose -f infra/docker-compose.yml up -d postgres
+```
+
 Copy `.env.example` to `.env`. Offline local development defaults can be set
 explicitly:
 
@@ -90,7 +96,7 @@ FORGE_CLAUDE_CODE_ENABLED=true
 
 ## Local run
 
-Run the API and open `http://localhost:8000/ui/`:
+Run the API (interactive docs at `http://localhost:8000/docs`, Prometheus metrics at `/metrics`):
 
 ```bash
 uv run uvicorn forgeagent.api.app:app --reload
@@ -133,17 +139,17 @@ redacted. Review [security guidance](docs/security.md) before production use.
 
 ## Observability
 
-ForgeAgent emits OpenTelemetry spans for task, agent, model, MCP, and execution
-operations. Prometheus counters and histograms cover task outcomes, failures,
-latency, tokens, and retries. The optional Compose stack includes an OTLP
-collector, Prometheus, and Grafana.
+Each task, agent, model, MCP, and execution step writes one timed log line to
+stderr (set `FORGE_LOG_LEVEL=DEBUG` to see successful steps). Prometheus counters and
+histograms cover task outcomes, failures, latency, tokens, and retries, and the
+API serves them at `GET /metrics`.
 
 ## Limitations
 
 - The model backend applies provider-generated, schema-checked whole-file edits;
   the deterministic mock provider still only repairs curated test patterns.
 - The API executes mock runs inline; a production deployment needs a durable queue.
-- PostgreSQL, Redis, and telemetry services require separate deployment hardening.
+- PostgreSQL requires separate deployment hardening (credentials, backups, TLS).
 - The selectable Claude Code backend requires the real installed/authenticated CLI.
 - Benchmarks demonstrate plumbing and reproducibility, not general SWE capability.
 

@@ -50,7 +50,7 @@ comparisons can control more variables. No loop is unbounded.
 - `orchestration`: architecture transitions and budgets.
 - `storage`: task, report, and benchmark persistence.
 - `evaluation`: fixture preparation, runs, aggregation, and reports.
-- `observability`: OpenTelemetry spans and Prometheus metrics.
+- `observability`: timed step logs and Prometheus metrics (served at `GET /metrics`).
 
 The current API awaits local mock runs directly. Production deployments should
 move execution to authenticated workers with durable queueing and cancellation.
