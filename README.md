@@ -13,11 +13,41 @@ Docker-oriented execution isolation, and reproducible benchmark reports.
 
 ![ForgeAgent System Architecture](docs/diagrams/architecture.svg)
 
+> **Colour key:** blue = client or entry point · violet = service or compute · green = database · orange = cache, queue or stream · red = security, policy or failure · cyan = observability · pink dashed = external or third-party · amber = data. Solid arrows are synchronous calls, dashed arrows are async or telemetry, and the numbers follow the main data flow.
+
+**Data flow**
+
+1. A task enters through the Typer CLI, the FastAPI control plane or the BenchmarkRunner.
+2. The Orchestrator (variants A to D) enforces iteration, tool-call, token and wall-clock budgets.
+3. SkillRuntime runs 11 skill contracts and calls the model backend (Mock, OpenAI-compatible, Anthropic or the Claude Code CLI).
+4. Every tool call goes through the MCP registry, which applies JSON Schema validation, a deny-by-default policy, path constraints and secret redaction.
+5. The registry exposes repository intelligence (file tree, symbol search, test discovery, token-budget file selection).
+6. The registry also exposes the 18 built-in tools (`repo.*`, `fs.*`, `git.*`, `test.*`, `static.*`, `docs.*`, `inspect.*`).
+7. Tests run in the Docker sandbox (network off, read-only rootfs, `cap_drop=ALL`, PID/CPU/memory caps) and fail closed unless a trusted local executor is chosen.
+8. The Orchestrator saves runs and artifacts (SQLite or Postgres rows, `report.json`, `patch.diff`).
+
+OpenTelemetry spans and Prometheus metrics are emitted by the Orchestrator (dashed).
+
+
 Architectures A–D range from one role running the pipeline to specialized
 planner, repository-analysis, coding, test, debugging, and review roles.
 Every path has explicit iteration, tool-call, token, and wall-clock limits.
 
 ![Orchestration Variants A to D](docs/diagrams/orchestration-a-d-flow.svg)
+
+> **How to read it:** green arrows = yes or success, red = no or failure, grey = neutral branch. Rounded pills are start or end states; diamonds are decisions.
+
+**Orchestration flow**
+
+1. The run starts from a `TaskSpec` and an `ExecutionBudget`.
+2. Issue analysis and repository analysis run first.
+3. Variant D adds a code-search skill; the other variants go straight to implementation.
+4. Implementation edits files. If it fails, the run ends as `FAILED`.
+5. Test generation and execution run next. If tests exit 0, the review gate is next.
+6. If tests fail and the repair budget is left, failure diagnosis and a debugging edit run, then the tests run again; with no budget left the run ends as `FAILED`.
+7. Variants C and D send the patch to review; a rejected patch ends as `FAILED`. An approved patch (or any other variant) goes to final validation and git commit prep.
+8. The run ends with an execution report, trace, tool calls and diff.
+
 
 Deep-dive docs:
 - [Architecture](docs/architecture.md) & [Low-Level Design](docs/low-level-design.md)
