@@ -1,5 +1,4 @@
 import pytest
-
 from src.duration import parse_duration
 
 

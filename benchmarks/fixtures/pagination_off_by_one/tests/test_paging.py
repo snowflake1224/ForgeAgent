@@ -1,5 +1,4 @@
 import pytest
-
 from src.paging import page_count, paginate
 
 ITEMS = list(range(1, 11))
