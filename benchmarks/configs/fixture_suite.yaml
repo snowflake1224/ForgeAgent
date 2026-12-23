@@ -1,0 +1,69 @@
+name: fixture-suite
+version: "0.1.0"
+description: >
+  Five Python repair tasks of different shapes. The mock provider only repairs the calculator
+  pattern, so with `mock` this suite checks that unresolved tasks are reported as failures. Use a
+  real provider to compare architectures.
+architectures:
+  - A_single_agent
+  - B_planner_coder
+  - C_planner_coder_reviewer
+  - D_specialized_multi_agent
+model_provider: mock
+model_name: mock-gpt
+skill_version: "0.1.0"
+tool_version: "0.1.0"
+tasks:
+  - task_id: calc_bug
+    repository: calc_bug
+    issue_title: Fix the add function
+    issue_body: The add(a, b) function subtracts b instead of adding it. Make the existing test pass.
+    validation_commands:
+      - python -m pytest -q
+    timeout_seconds: 120
+    token_budget: 100000
+    tags: [single-line, python]
+  - task_id: pagination_off_by_one
+    repository: pagination_off_by_one
+    issue_title: Page 1 skips the first results
+    issue_body: >
+      paginate(items, 1, size) should return the first `size` items, but it returns the second
+      page. Pages are 1-based. page_count is correct and must not change.
+    validation_commands:
+      - python -m pytest -q
+    timeout_seconds: 120
+    token_budget: 100000
+    tags: [off-by-one, python]
+  - task_id: multi_file_discount
+    repository: multi_file_discount
+    issue_title: Cart totals are wrong when a discount is set
+    issue_body: >
+      A cart with a 10% discount on 1500 cents should cost 1458 cents after tax, but the total
+      comes out as 0. Totals without a discount are correct.
+    validation_commands:
+      - python -m pytest -q
+    timeout_seconds: 120
+    token_budget: 100000
+    tags: [multi-file, python]
+  - task_id: duration_parser
+    repository: duration_parser
+    issue_title: parse_duration ignores seconds and accepts garbage
+    issue_body: >
+      parse_duration("45s") returns 0 instead of 45, and empty or malformed strings such as ""
+      or "5x" return 0 instead of raising ValueError.
+    validation_commands:
+      - python -m pytest -q
+    timeout_seconds: 120
+    token_budget: 100000
+    tags: [edge-cases, python]
+  - task_id: slugify_regression
+    repository: slugify_regression
+    issue_title: slugify keeps punctuation and double hyphens
+    issue_body: >
+      slugify("Hello,  World!") returns "hello,--world!" instead of "hello-world". Existing
+      behaviour, including keeping non-ASCII letters, must not change.
+    validation_commands:
+      - python -m pytest -q
+    timeout_seconds: 120
+    token_budget: 100000
+    tags: [regression-risk, python]
